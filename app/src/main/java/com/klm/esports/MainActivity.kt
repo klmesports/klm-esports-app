@@ -37,7 +37,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     private var gyroSensor: Sensor? = null
     private val MIC_PERMISSION_REQUEST = 1001
 
-    private val CURRENT_VERSION = "1.2"
+    private val CURRENT_VERSION = "1.3"
     private val GITHUB_REPO = "klmesports/klm-esports-app"
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -62,6 +62,7 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
         val webSettings: WebSettings = webView.settings
         webSettings.javaScriptEnabled = true
+        webSettings.userAgentString = webSettings.userAgentString + " KLM_ESPORTS_APP"
         webSettings.domStorageEnabled = true
         webSettings.databaseEnabled = true
         webSettings.allowFileAccess = true
@@ -129,8 +130,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
 
     override fun onSensorChanged(event: SensorEvent?) {
         if (event == null || event.sensor.type != Sensor.TYPE_GYROSCOPE) return
-        val rateX = event.values[0]
-        val rateY = event.values[1]
+        val rateX = event.values[1]
+        val rateY = event.values[0]
         val rotation = windowManager.defaultDisplay?.rotation ?: Surface.ROTATION_90
         val angle = when (rotation) {
             Surface.ROTATION_0 -> 0
