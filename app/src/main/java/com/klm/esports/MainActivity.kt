@@ -2,6 +2,7 @@ package com.klm.esports
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,11 +19,19 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private val MIC_PERMISSION_REQUEST = 1001
+
+    // ഓരോ പുതിയ APK ഇറക്കുമ്പോഴും ഈ വേർഷൻ നമ്പർ കൂട്ടുക
+    private val CURRENT_VERSION = "1.0"
+    private val GITHUB_REPO = "klmesports/klm-esports-app"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,6 +102,48 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.loadUrl("https://klmesports.github.io")
+        checkForUpdates()
+    }
+
+    private fun checkForUpdates() {
+        thread {
+            try {
+                val url = URL("https://api.github.com/repos/$GITHUB_REPO/releases/latest")
+                val conn = url.openConnection() as HttpURLConnection
+                conn.requestMethod = "GET"
+                conn.connectTimeout = 5000
+                conn.readTimeout = 5000
+
+                if (conn.responseCode == 200) {
+                    val response = conn.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(response)
+                    val latestTag = json.optString("tag_name", "").removePrefix("v")
+                    val htmlUrl = json.optString("html_url", "")
+
+                    if (latestTag.isNotEmpty() && latestTag != CURRENT_VERSION) {
+                        var downloadUrl = htmlUrl
+                        val assets = json.optJSONArray("assets")
+                        if (assets != null && assets.length() > 0) {
+                            downloadUrl = assets.getJSONObject(0).optString("browser_download_url", htmlUrl)
+                        }
+
+                        runOnUiThread {
+                            AlertDialog.Builder(this)
+                                .setTitle("Update Available (v$latestTag)")
+                                .setMessage("A new version of KLM Esports app is available. Download and install now?")
+                                .setPositiveButton("Update Now") { _, _ ->
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))
+                                    startActivity(intent)
+                                }
+                                .setNegativeButton("Later", null)
+                                .show()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                // ഇന്റർനെറ്റ് ഇല്ലെങ്കിൽ അല്ലെങ്കിൽ Release ഇല്ലെങ്കിൽ ഒന്നും കാണിക്കില്ല
+            }
+        }
     }
 
     private fun handleUrl(url: String, targetView: WebView?): Boolean {
