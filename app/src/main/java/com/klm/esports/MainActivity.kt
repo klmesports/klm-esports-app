@@ -4,11 +4,17 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Message
+import android.view.Surface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -24,19 +30,23 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), SensorEventListener {
 
     private lateinit var webView: WebView
+    private lateinit var sensorManager: SensorManager
+    private var gyroSensor: Sensor? = null
     private val MIC_PERMISSION_REQUEST = 1001
 
-    // ഓരോ പുതിയ APK ഇറക്കുമ്പോഴും ഈ വേർഷൻ നമ്പർ കൂട്ടുക
-    private val CURRENT_VERSION = "1.0"
+    private val CURRENT_VERSION = "1.2"
     private val GITHUB_REPO = "klmesports/klm-esports-app"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+
+        sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        gyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
             != PackageManager.PERMISSION_GRANTED
@@ -105,6 +115,40 @@ class MainActivity : AppCompatActivity() {
         checkForUpdates()
     }
 
+    override fun onResume() {
+        super.onResume()
+        gyroSensor?.let {
+            sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_FASTEST)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        sensorManager.unregisterListener(this)
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (event == null || event.sensor.type != Sensor.TYPE_GYROSCOPE) return
+        val rateX = event.values[0]
+        val rateY = event.values[1]
+        val rotation = windowManager.defaultDisplay?.rotation ?: Surface.ROTATION_90
+        val angle = when (rotation) {
+            Surface.ROTATION_0 -> 0
+            Surface.ROTATION_90 -> 90
+            Surface.ROTATION_180 -> 180
+            Surface.ROTATION_270 -> 270
+            else -> 90
+        }
+        webView.post {
+            webView.evaluateJavascript(
+                "if(window.onNativeGyro) window.onNativeGyro($rateX, $rateY, $angle);",
+                null
+            )
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
     private fun checkForUpdates() {
         thread {
             try {
@@ -141,7 +185,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             } catch (e: Exception) {
-                // ഇന്റർനെറ്റ് ഇല്ലെങ്കിൽ അല്ലെങ്കിൽ Release ഇല്ലെങ്കിൽ ഒന്നും കാണിക്കില്ല
             }
         }
     }
