@@ -14,7 +14,9 @@ import android.hardware.SensorManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Message
+import android.speech.tts.TextToSpeech
 import android.view.Surface
+import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -28,22 +30,39 @@ import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import kotlin.concurrent.thread
 
-class MainActivity : AppCompatActivity(), SensorEventListener {
+class MainActivity : AppCompatActivity(), SensorEventListener, TextToSpeech.OnInitListener {
 
     private lateinit var webView: WebView
     private lateinit var sensorManager: SensorManager
     private var gyroSensor: Sensor? = null
+    private var tts: TextToSpeech? = null
+    private var isTtsReady = false
     private val MIC_PERMISSION_REQUEST = 1001
 
-    private val CURRENT_VERSION = "1.3"
+    private val CURRENT_VERSION = "1.4"
     private val GITHUB_REPO = "klmesports/klm-esports-app"
+
+    inner class TTSBridge {
+        @JavascriptInterface
+        fun speak(text: String) {
+            if (isTtsReady && text.isNotBlank()) {
+                runOnUiThread {
+                    tts?.stop()
+                    tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "klm_tts")
+                }
+            }
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+
+        tts = TextToSpeech(this, this)
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as SensorManager
         gyroSensor = sensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
@@ -71,6 +90,8 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         webSettings.javaScriptCanOpenWindowsAutomatically = true
         webSettings.setSupportMultipleWindows(true)
         webSettings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+
+        webView.addJavascriptInterface(TTSBridge(), "AndroidTTS")
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest?) {
@@ -116,6 +137,18 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
         checkForUpdates()
     }
 
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val result = tts?.setLanguage(Locale("ml", "IN"))
+            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.setLanguage(Locale("en", "IN"))
+            }
+            tts?.setSpeechRate(0.96f)
+            tts?.setPitch(1.02f)
+            isTtsReady = true
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         gyroSensor?.let {
@@ -126,6 +159,13 @@ class MainActivity : AppCompatActivity(), SensorEventListener {
     override fun onPause() {
         super.onPause()
         sensorManager.unregisterListener(this)
+        tts?.stop()
+    }
+
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
